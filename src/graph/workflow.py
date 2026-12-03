@@ -14,6 +14,7 @@ from src.graph.state import AgentState
 from src.integrations.llm_factory import structured_model
 from src.models.schemas import FinalVerdict, QAReport, ReviewReport, Verdict
 from src.reporting import render_comment
+from src.utils import truncate_diff
 
 
 def route_after_reviewer(state: AgentState) -> str:
@@ -99,8 +100,9 @@ def run_review(
     """Run a full review and return the resulting state."""
 
     app = graph or build_default_graph(settings)
+    settings = settings or get_settings()
     initial: AgentState = {
-        "diff": diff,
+        "diff": truncate_diff(diff, settings.max_diff_chars),
         "changed_files": changed_files or [],
         "tests_passed": tests_passed,
         "tests_summary": tests_summary,
