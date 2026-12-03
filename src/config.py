@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     qa_model: str = "qwen3.8-flash"
     llm_timeout_seconds: float = 60.0
     llm_max_retries: int = 2
+    max_diff_chars: int = 24000
 
     github_token: str = ""
     github_api_url: str = "https://api.github.com"
