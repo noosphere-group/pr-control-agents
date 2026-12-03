@@ -2,24 +2,58 @@
 
 from __future__ import annotations
 
+import re
+
 from src.models.schemas import QAReport, ReviewReport, Verdict
+
+MAX_FINDINGS = 25
+MAX_TESTS = 10
+_SUMMARY_LIMIT = 1200
+_FIELD_LIMIT = 400
+
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_WHITESPACE = re.compile(r"\s+")
+
+
+def _clean(text: str, limit: int = _FIELD_LIMIT) -> str:
+    """Neutralise Markdown/HTML injection from model-generated text."""
+
+    cleaned = _CONTROL.sub("", text or "")
+    cleaned = cleaned.replace("@", "@\u200b")
+    cleaned = cleaned.replace("<", "&lt;").replace(">", "&gt;")
+    cleaned = cleaned.replace("`", "'")
+    cleaned = _WHITESPACE.sub(" ", cleaned).strip()
+    if len(cleaned) > limit:
+        cleaned = cleaned[:limit].rstrip() + "..."
+    return cleaned
+
+
+def _cell(text: str, limit: int = _FIELD_LIMIT) -> str:
+    return _clean(text, limit).replace("|", "\\|")
 
 
 def _findings_table(report: ReviewReport) -> str:
     if not report.findings:
         return "_No issues found._"
     rows = ["| Severity | File | Category | Issue |", "| --- | --- | --- | --- |"]
-    for finding in report.findings:
+    shown = report.findings[:MAX_FINDINGS]
+    for finding in shown:
         location = finding.file if finding.line is None else f"{finding.file}:{finding.line}"
-        message = finding.message.replace("|", "\\|").replace("\n", " ")
-        rows.append(f"| {finding.severity} | `{location}` | {finding.category} | {message} |")
+        rows.append(
+            f"| {finding.severity} | `{_cell(location, 200)}` | "
+            f"{_cell(finding.category, 60)} | {_cell(finding.message)} |"
+        )
+    if len(report.findings) > len(shown):
+        rows.append(
+            f"| ... | _... {len(report.findings) - len(shown)} more findings omitted_ | | |"
+        )
     return "\n".join(rows)
 
 
 def _list_block(items: list[str], empty: str = "_None._") -> str:
     if not items:
         return empty
-    return "\n".join(f"- {item}" for item in items)
+    return "\n".join(f"- {_clean(item)}" for item in items[:MAX_FINDINGS])
 
 
 def _reviewer_section(report: ReviewReport) -> str:
@@ -28,7 +62,7 @@ def _reviewer_section(report: ReviewReport) -> str:
         "",
         f"**Verdict:** `{report.verdict}`",
         "",
-        report.summary,
+        _clean(report.summary, _SUMMARY_LIMIT),
         "",
         _findings_table(report),
     ]
@@ -43,7 +77,7 @@ def _qa_section(report: QAReport) -> str:
         "",
         f"**Verdict:** `{report.verdict}`",
         "",
-        report.summary,
+        _clean(report.summary, _SUMMARY_LIMIT),
     ]
     if report.coverage_concerns:
         parts += ["", "**Coverage concerns**", "", _list_block(report.coverage_concerns)]
@@ -51,8 +85,9 @@ def _qa_section(report: QAReport) -> str:
         parts += ["", "**Edge cases**", "", _list_block(report.edge_cases)]
     if report.suggested_tests:
         tests = [
-            f"- **{t.name}** — {t.description}" + (f" _{t.rationale}_" if t.rationale else "")
-            for t in report.suggested_tests
+            f"- **{_clean(t.name, 120)}** — {_clean(t.description)}"
+            + (f" _{_clean(t.rationale)}_" if t.rationale else "")
+            for t in report.suggested_tests[:MAX_TESTS]
         ]
         parts += ["", "**Suggested tests**", "", "\n".join(tests)]
     return "\n".join(parts)

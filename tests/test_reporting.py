@@ -43,3 +43,31 @@ def test_terminal_summary() -> None:
     out = render_terminal_summary(Verdict.APPROVED, "body")
     assert "FINAL VERDICT: APPROVED" in out
     assert "body" in out
+
+
+def test_render_neutralises_injection() -> None:
+    reviewer = ReviewReport(
+        verdict=Verdict.CHANGES_REQUESTED,
+        summary="Ping @org/team and <script>alert(1)</script>",
+        findings=[
+            Finding(
+                file="a|b.py",
+                severity="low",
+                message="pipe | and `backtick` @here",
+            )
+        ],
+    )
+    comment = render_comment(reviewer, None, Verdict.CHANGES_REQUESTED)
+
+    assert "@\u200b" in comment
+    assert "<script>" not in comment
+    assert "&lt;script&gt;" in comment
+    assert "a\\|b.py" in comment
+    assert "backtick" in comment and "`backtick`" not in comment
+
+
+def test_render_caps_findings() -> None:
+    findings = [Finding(file=f"f{i}.py", severity="low", message="x") for i in range(30)]
+    reviewer = ReviewReport(verdict=Verdict.CHANGES_REQUESTED, summary="many", findings=findings)
+    comment = render_comment(reviewer, None, Verdict.CHANGES_REQUESTED)
+    assert "5 more findings omitted" in comment

@@ -1,15 +1,9 @@
 from __future__ import annotations
 
-from src.graph.state import AgentState
 from src.graph.workflow import build_graph, route_after_reviewer
 from src.models.schemas import QAReport, ReviewReport, Verdict
 
 from tests.conftest import FakeStructuredLLM
-
-
-def _run(state: AgentState, reviewer, qa):
-    app = build_graph(FakeStructuredLLM(reviewer), FakeStructuredLLM(qa))
-    return app.invoke(state)
 
 
 def test_approved_path_runs_qa(approved_reviewer, approved_qa) -> None:
