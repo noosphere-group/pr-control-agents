@@ -76,6 +76,41 @@ uv run python -m src.cli review-local --base main
 
 Secrets are never committed; `.env` is git-ignored.
 
+## Webhook service
+
+The FastAPI app exposes:
+
+- `GET /health` → `{"status": "ok"}`
+- `POST /webhook/github` → verifies `X-Hub-Signature-256` (HMAC-SHA256), enqueues the
+  review on `pull_request` (`opened`, `synchronize`, `reopened`) and returns `202`.
+
+```bash
+uv run uvicorn src.api.main:app --host 0.0.0.0 --port 8080
+```
+
+## Docker and deployment
+
+```bash
+docker build -t pr-control-agents .
+docker run -p 8080:8080 --env-file .env pr-control-agents
+curl localhost:8080/health
+```
+
+The image is multi-stage (`python:3.12-slim`), runs as a non-root user and is ~283 MB.
+Cloud Run deployment (and the cheaper GitHub-Actions-only path) is documented in
+[`docs/deployment.md`](docs/deployment.md). Deploying to GCP requires credentials
+(billing-enabled project, service account or `gcloud auth login`, Secret Manager),
+so it is a deliberate, user-run step.
+
+## Evidence (dogfooding)
+
+The network has been exercised against this repository's own PRs:
+
+- A diff with string-interpolated SQL → reviewer returned **CHANGES_REQUESTED**
+  (critical: SQL injection) and QA was skipped.
+- A clean typed function with tests → reviewer **APPROVED**, QA **APPROVED**.
+- `review-pr --dry-run` against PR #1 reviewed the real 40 KB diff end-to-end.
+
 ## Roadmap
 
 Delivered incrementally through the backlog in
