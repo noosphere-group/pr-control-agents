@@ -1,0 +1,95 @@
+name: AI PR Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Test suite (no secrets)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --frozen
+      - name: Run tests
+        id: pytest
+        continue-on-error: true
+        run: |
+          set +e
+          uv run pytest -q > pytest.log 2>&1
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+      - name: Upload test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-log
+          path: pytest.log
+          if-no-files-found: ignore
+      - name: Surface test failures
+        if: steps.pytest.outputs.exit_code != '0'
+        run: |
+          echo "Test suite failed (exit ${{ steps.pytest.outputs.exit_code }}); see pytest.log artifact."
+          exit 1
+
+  review:
+    name: Reviewer and QA agents
+    needs: tests
+    if: always() && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - name: Checkout trusted base code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --frozen
+      - name: Download test log
+        uses: actions/download-artifact@v4
+        with:
+          name: pytest-log
+          path: .
+        continue-on-error: true
+      - name: Review PR diff and post verdict
+        continue-on-error: true
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          OPENCODE_BASE_URL: ${{ vars.OPENCODE_BASE_URL || 'https://opencode.ai/zen/go/v1' }}
+          REVIEWER_MODEL: ${{ vars.REVIEWER_MODEL || 'deepseek-v4.1-flash' }}
+          QA_MODEL: ${{ vars.QA_MODEL || 'qwen3.8-flash' }}
+          LLM_TIMEOUT_SECONDS: "120"
+          LLM_MAX_RETRIES: "1"
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          uv run python -m src.cli review-pr \
+            --repo "${{ github.repository }}" \
+            --pr "${{ github.event.pull_request.number }}" \
+            --tests-file pytest.log
