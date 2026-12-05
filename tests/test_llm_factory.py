@@ -37,3 +37,19 @@ def test_missing_api_key_raises() -> None:
 def test_structured_model_binds_schema() -> None:
     model = structured_model("reviewer", ReviewReport, settings=_settings())
     assert model is not None
+
+
+def test_sends_session_header_to_opencode() -> None:
+    model = build_chat_model(
+        "reviewer",
+        settings=_settings(opencode_base_url="https://opencode.ai/zen/go/v1"),
+    )
+    assert "x-opencode-session" in (model.default_headers or {})
+
+
+def test_omits_session_header_for_other_providers() -> None:
+    model = build_chat_model(
+        "reviewer",
+        settings=_settings(opencode_base_url="https://api.openai.com/v1"),
+    )
+    assert "x-opencode-session" not in (model.default_headers or {})

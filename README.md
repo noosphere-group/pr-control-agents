@@ -119,7 +119,7 @@ The FastAPI app exposes:
 uv run uvicorn src.api.main:app --host 0.0.0.0 --port 8080
 ```
 
-## Docker and deployment
+## Docker
 
 ```bash
 docker build -t pr-control-agents .
@@ -128,10 +128,13 @@ curl localhost:8080/health
 ```
 
 The image is multi-stage (`python:3.12-slim`), runs as a non-root user and is ~283 MB.
-Cloud Run deployment (and the cheaper GitHub-Actions-only path) is documented in
-[`docs/deployment.md`](docs/deployment.md). Deploying to GCP requires credentials
-(billing-enabled project, service account or `gcloud auth login`, Secret Manager),
-so it is a deliberate, user-run step.
+
+## Using with other agent services
+
+The CLI, HTTP API and Python API make the network usable from **Claude Code**,
+**OpenAI Codex**, **Google Antigravity** and any other agent or tool. The reviewer/QA
+models can also be pointed at any OpenAI-compatible provider (OpenAI, OpenRouter,
+Ollama, LiteLLM, ...). See [`docs/agent-services.md`](docs/agent-services.md).
 
 ## Evidence (dogfooding)
 
@@ -146,7 +149,7 @@ The network has been exercised against this repository's own PRs:
 
 Delivered incrementally through the backlog in
 [`docs/backlog.md`](docs/backlog.md): project foundation, LLM factory, LangGraph core,
-GitHub integration, CI gate, local CLI, FastAPI webhook and Cloud Run deployment.
+GitHub integration, CI gate, local CLI and FastAPI webhook.
 
 ## License
 
