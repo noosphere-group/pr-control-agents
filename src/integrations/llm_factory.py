@@ -1,4 +1,9 @@
-"""Factory that builds OpenAI-compatible chat models for the OpenCode Zen API."""
+"""Factory that builds OpenAI-compatible chat models for any provider.
+
+OpenCode Go is the default, but the same factory points at OpenAI, OpenRouter,
+Ollama, LiteLLM or any other OpenAI-compatible endpoint by changing
+``OPENCODE_BASE_URL`` / ``REVIEWER_MODEL`` / ``QA_MODEL``.
+"""
 
 from __future__ import annotations
 
@@ -31,7 +36,7 @@ def build_chat_model(
     session_id: str | None = None,
     **overrides: Any,
 ) -> ChatOpenAI:
-    """Build a ``ChatOpenAI`` client pointed at the OpenCode Go endpoint."""
+    """Build a ``ChatOpenAI`` client for the configured OpenAI-compatible endpoint."""
 
     settings = settings or get_settings()
     if not settings.opencode_api_key:
@@ -39,8 +44,10 @@ def build_chat_model(
             "OPENCODE_API_KEY is not set. Copy .env.example to .env and fill it in."
         )
 
-    session = session_id or settings.opencode_session or uuid.uuid4().hex
-    headers = {"x-opencode-session": session}
+    headers: dict[str, str] = {}
+    if "opencode.ai" in settings.opencode_base_url:
+        session = session_id or settings.opencode_session or uuid.uuid4().hex
+        headers["x-opencode-session"] = session
     if "default_headers" in overrides:
         headers = {**headers, **(overrides.pop("default_headers") or {})}
 
@@ -51,8 +58,9 @@ def build_chat_model(
         "timeout": settings.llm_timeout_seconds,
         "max_retries": settings.llm_max_retries,
         "temperature": 0,
-        "default_headers": headers,
     }
+    if headers:
+        params["default_headers"] = headers
     params.update(overrides)
     return ChatOpenAI(**params)
 
