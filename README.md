@@ -76,6 +76,37 @@ uv run python -m src.cli review-local --base main
 
 Secrets are never committed; `.env` is git-ignored.
 
+## Testing the graph
+
+The graph is `start → reviewer → (qa | finalize) → finalize → end`. It is tested at
+three levels before anything reaches production:
+
+| Level | Command | Network | What it proves |
+| --- | --- | --- | --- |
+| Unit | `make test` | no | Routing, conditional edge, state merge, schemas, reporting — with fake LLMs |
+| Integration | `make test-integration` | yes | Real reviewer+QA on a bad diff (must block) and a clean diff (must approve) |
+| Smoke | `make smoke` | yes | Same two scenarios as a readable pass/fail report |
+
+Live dry-run against a real PR (no comment posted):
+
+```bash
+OPENCODE_API_KEY=... GITHUB_TOKEN=... \
+  uv run python -m src.cli review-pr --repo <owner/name> --pr <n> --dry-run
+```
+
+Inspect the graph without calling any API:
+
+```bash
+make graph    # prints the Mermaid diagram
+```
+
+### Pre-production checklist
+
+1. `make lint` and `make test` are green (CI enforces this on every PR).
+2. `make test-integration` is green against the real model.
+3. `review-pr --dry-run` on a real PR gives the expected verdict.
+4. CI + AI PR review workflows are green on the merge commit.
+
 ## Webhook service
 
 The FastAPI app exposes:

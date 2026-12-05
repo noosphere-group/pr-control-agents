@@ -34,6 +34,9 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 addopts = "-q"
+markers = [
+    "integration: calls the real OpenCode Go API (set RUN_INTEGRATION=1 to run)",
+]
 
 [tool.ruff]
 line-length = 100
